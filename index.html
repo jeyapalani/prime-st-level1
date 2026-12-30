@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex">
 <title>Prime ST Level</title>
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src https://api.upstox.com">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src https://api.upstox.com https://jeyapalani.github.io">
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 [hidden]{display:none!important}
@@ -116,16 +116,10 @@ button:focus-visible,a:focus-visible{outline:3px solid #1769c2;outline-offset:2p
 <main id="premiums" hidden>
   <p class="stamp status"></p>
   <div class="update">
-    <button class="main" id="update">Update prices</button>
+    <button class="main" id="update">Update from NSE</button>
     <label><input type="checkbox" id="auto"> Auto update</label>
   </div>
-  <p class="stamp">With your Upstox key saved on 5 Min, each day's prices come by themselves by about 7 AM the next morning.</p>
-  <details class="nse"><summary>Get today's prices this evening</summary>
-    <p>NSE's file is usually out after 8:30 PM. Download it, then choose it here.</p>
-    <label>Day<input type="date" id="nseDay"></label>
-    <p><a id="nseGet" target="_blank" rel="noreferrer">Download the NSE file</a></p>
-    <label>Choose the downloaded file<input type="file" id="nseFile" accept=".zip,.csv"></label>
-  </details>
+  <p class="stamp">New NSE prices come by themselves every evening, soon after NSE gives them out.</p>
   <table class="grid edit">
     <thead><tr><th class="k">Strike</th><th class="c">Call</th><th class="p">Put</th></tr></thead>
     <tbody id="edit"></tbody>
@@ -173,7 +167,7 @@ button:focus-visible,a:focus-visible{outline:3px solid #1769c2;outline-offset:2p
   <button data-tab="five">5 Min</button>
   <button data-tab="history">History</button>
 </nav>
-<script type="application/json" id="firstReport">{"date":"2026-12-29","expiry":"2027-01-05","close":"25274.85","prices":{"24300":["990.75","3.75"],"24400":["886.55","5"],"24500":["781.8","6.75"],"24600":["692.55","10.15"],"24700":["587.85","16.1"],"24800":["501.3","25.6"],"24900":["418.65","38.95"],"25000":["339.65","57.7"],"25100":["264.4","86.35"],"25200":["203.2","123.05"],"25300":["150.35","168.6"],"25400":["106","222.9"],"25500":["72.15","287.85"],"25600":["47.5","368.2"],"25700":["29.9","447.55"],"25800":["17.95","537.55"],"25900":["11.3","632.2"],"26000":["7.2","728.1"],"26100":["4.95","830.35"],"26200":["3.65","925.35"]}}</script>
+<script type="application/json" id="firstReport">{"date":"2026-12-30","expiry":"2027-01-05","close":"25078.65","prices":{"24100":["1034.65","3.5"],"24200":["943.3","4.05"],"24300":["838.75","4.95"],"24400":["743.4","6.9"],"24500":["653.45","10"],"24600":["560.95","15.6"],"24700":["468.45","25"],"24800":["379.95","39.15"],"24900":["303.7","61.15"],"25000":["233.6","91.15"],"25100":["174.95","130.2"],"25200":["126.7","178.95"],"25300":["88.1","243.25"],"25400":["60.45","314.3"],"25500":["41.05","393.95"],"25600":["27.4","482.2"],"25700":["18.35","574.05"],"25800":["12.1","667.2"],"25900":["8.45","770.5"],"26000":["6.55","857.4"]}}</script>
 <script>
 /* Prime ST Level: the workbook's formulas. Cell names refer to the "Strike level" sheet.
    One difference: PRIME is (CALL + PUT) / 2. The workbook's column D, B + C/2, was a bracket mistake. */
@@ -271,7 +265,8 @@ button:focus-visible,a:focus-visible{outline:3px solid #1769c2;outline-offset:2p
 /* Windows version: does in the browser what the Android app does in Java. Values stay in this browser. */
 (function () {
   'use strict';
-  var KEY = 'prime-st-level', API = 'https://api.upstox.com/', chosen = null, tried = 0;
+  var KEY = 'prime-st-level', API = 'https://api.upstox.com/', chosen = null, tried = 0, asked = false;
+  var SITE = 'https://jeyapalani.github.io/prime-st-level1/';
   function $(id) { return document.getElementById(id); }
   // Some phone file viewers do not let a page save anything: values then last only while the page is open.
   var memory = {}, canSave = true;
@@ -342,9 +337,9 @@ button:focus-visible,a:focus-visible{outline:3px solid #1769c2;outline-offset:2p
     }
     return out;
   }
-  // The last weekday whose NSE file should be out: today's from 8:30 PM.
+  // The last weekday whose NSE prices should be here: today's from 9:30 PM.
   function wanted() {
-    var d = new Date(india().getTime() - 20.5 * 3600000);
+    var d = new Date(india().getTime() - 21.5 * 3600000);
     while (d.getUTCDay() === 0 || d.getUTCDay() === 6) d.setUTCDate(d.getUTCDate() - 1);
     return iso(d);
   }
@@ -355,23 +350,41 @@ button:focus-visible,a:focus-visible{outline:3px solid #1769c2;outline-offset:2p
     if (r.date < want && read('-checked') < want) {
       text = 'OLD PRICES. These are from ' + short(r.date) + (r.expiry < iso(india()) ? ', and their expiry (' + short(r.expiry) + ') is over' : '') +
         '. NSE prices of ' + short(want) + ' should be out, unless it was a holiday. ' +
-        (!read('-upstox') ? 'Save your Upstox key on 5 Min to update by itself, or load the NSE file on Premiums.'
-          : want > lastDay() ? 'Upstox adds them by about 7 AM. To get them now, load the NSE file on Premiums.' : 'Tap Update prices on Premiums.');
+        'Check the internet connection, then tap Update from NSE on Premiums.';
     }
     if (!canSave) text += (text ? ' ' : '') + 'This browser is not saving your values. Private or incognito windows do this.';
     return text;
   }
-  async function refresh() {
-    if (chosen) { var e = chosen.error; chosen = null; return e; }
-    if (!read('-upstox')) return 'Save your Upstox key on the 5 Min screen first';
-    tried = Date.now();
-    var day = lastDay();
+  // NSE's prices, which a job in the website's repository saves there each evening. No key is needed.
+  async function fromSite() {
+    var stop = new AbortController(), timer = setTimeout(function () { stop.abort(); }, 15000);
     try {
-      var r = await premiums();
-      if (r.date > JSON.parse(window.Store.report()).date) save(KEY + '-nse', JSON.stringify(r));
-      save(KEY + '-checked', day);   // also when that day was a holiday
-      return '';
-    } catch (e) { return e instanceof TypeError ? 'Upstox sent an answer the page could not read' : e.message; }
+      var r = await fetch(SITE + 'nse.json?' + Math.floor(Date.now() / 60000), { cache: 'no-store', signal: stop.signal });
+      if (!r.ok) throw new Error('code ' + r.status);
+      r = await r.json();
+      if (!r.date || !r.expiry || !(Number(r.close) > 0) || !r.prices) throw new Error('not a price file');
+      return r;
+    } finally { clearTimeout(timer); }
+  }
+  function keep(r) { if (r.date > JSON.parse(window.Store.report()).date) save(KEY + '-nse', JSON.stringify(r)); }
+  async function refresh() {
+    if (chosen) { var e = chosen.error; chosen = null; asked = false; return e; }
+    var byHand = asked, problem = '';
+    asked = false; tried = Date.now();
+    try {
+      var r = await fromSite();
+      keep(r);
+      if (r.checked > read('-checked')) save(KEY + '-checked', r.checked);
+    } catch (e) { problem = 'The NSE prices could not load. Check the internet connection'; }
+    // If the evening job missed a day, Upstox has the same prices the next morning.
+    if (read('-upstox') && read('-checked') < lastDay()) {
+      try { keep(await premiums()); save(KEY + '-checked', lastDay()); problem = ''; } catch (e) { /* the message on Levels says the prices are old */ }
+    }
+    var now = india(), today = iso(now);
+    if (!problem && byHand && read('-checked') < today && now.getUTCDay() % 6 && now.getUTCHours() >= 15) {
+      problem = 'NSE prices of ' + short(today) + ' are not in yet. They come by themselves this evening';
+    }
+    return problem;
   }
 
   // NSE's daily price file, as downloaded (.zip) or already opened (.csv).
@@ -411,7 +424,7 @@ button:focus-visible,a:focus-visible{outline:3px solid #1769c2;outline-offset:2p
   window.Store = {
     get: function () { return read(''); },
     set: function (v) { save(KEY, v); },
-    source: 'Upstox',
+    source: 'NSE',
     stale: staleText,
     report: function () {
       var first = $('firstReport').textContent, saved = read('-nse');
@@ -419,23 +432,24 @@ button:focus-visible,a:focus-visible{outline:3px solid #1769c2;outline-offset:2p
     },
     auto: function () { return read('-auto') !== 'off'; },
     setAuto: function (on) { save(KEY + '-auto', on ? 'on' : 'off'); },
-    due: function () {
-      return window.Store.auto() && !!read('-upstox') && read('-checked') !== lastDay() &&
-        JSON.parse(window.Store.report()).date < lastDay() && Date.now() - tried > 15 * 60000;
+    due: function () {   // when the page opens, then every 5 minutes while newer prices may be out
+      var now = india(), missing = read('-checked') < (now.getUTCHours() >= 19 ? iso(now) : lastDay());
+      return window.Store.auto() && (!tried || missing && Date.now() - tried > 5 * 60000);
     },
     update: function () { refresh().then(function (e) { window.onUpdate(e); }); },
     hasKey: function () { return !!read('-upstox'); },
     setKey: function (k) {
       if (!k.trim()) { save(KEY + '-upstox', ''); return; }
       save(KEY + '-upstox', k.trim());
-      tried = 0;
-      setTimeout(function () { window.onResume(); }, 0);
     },
     five: function (call, put) {
       firstCandle(call, put).then(function (r) { window.onFive(JSON.stringify(r), ''); },
         function (e) { window.onFive('', e instanceof TypeError ? 'Upstox sent an answer the page could not read' : e.message); });
     }
   };
+
+  $('update').addEventListener('click', function () { asked = true; }, true);
+  if (!$('nseFile')) { watch(); return; }   // the website has no loading by hand
 
   // The download link follows the chosen day. It starts at the last weekday whose file should be out.
   function link() {
@@ -455,8 +469,11 @@ button:focus-visible,a:focus-visible{outline:3px solid #1769c2;outline-offset:2p
     this.value = '';
     $('update').click();
   });
-  setInterval(function () { if (window.Store.due()) window.onResume(); }, 60000);
-  window.addEventListener('focus', function () { window.onResume(); });
+  watch();
+  function watch() {
+    setInterval(function () { if (window.Store.due()) window.onResume(); }, 60000);
+    window.addEventListener('focus', function () { window.onResume(); });
+  }
 })();
 </script>
 <script>
