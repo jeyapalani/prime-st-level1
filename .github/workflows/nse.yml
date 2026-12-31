@@ -1,8 +1,9 @@
 name: NSE prices
 on:
-  schedule:   # UTC. NSE gives out the file between about 7:30 and 8:40 PM India time (14:00 to 15:10 UTC).
-    - cron: '7,22,37,52 14-16 * * 1-6'
-    - cron: '35 17 * * 1-6'
+  schedule:
+    # NSE gives out the file between about 7 and 9 PM India time (13:30 to 15:30 UTC). GitHub starts timed runs
+    # up to 7 hours late and skips many, so there are many starts, and a run that is early waits for the file.
+    - cron: '11,41 3-16 * * 1-5'
     - cron: '20 1 * * 2-6'
   workflow_dispatch:
   push:
@@ -15,10 +16,10 @@ concurrency: nse
 jobs:
   update:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 358
     steps:
       - uses: actions/checkout@v4
-      - run: python3 scripts/fetch_nse.py
+      - run: python3 -u scripts/fetch_nse.py --wait
       - name: Save the prices and rebuild the website
         env:
           GH_TOKEN: ${{ github.token }}
@@ -28,5 +29,6 @@ jobs:
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git commit -m "NSE prices of $(python3 -c "import json;print(json.load(open('nse.json'))['date'])")"
+          git pull -q --rebase
           git push
           gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds"

@@ -382,7 +382,11 @@ button:focus-visible,a:focus-visible{outline:3px solid #1769c2;outline-offset:2p
     }
     var now = india(), today = iso(now);
     if (!problem && byHand && read('-checked') < today && now.getUTCDay() % 6 && now.getUTCHours() >= 15) {
-      problem = 'NSE prices of ' + short(today) + ' are not in yet. They come by themselves this evening';
+      problem = 'NSE prices of ' + short(today) + ' are not on the website yet. They come by themselves in the evening, usually by 9 PM';
+    }
+    if (byHand && !problem) {   // otherwise nothing on the screen would change
+      $('update').textContent = 'Prices are up to date';
+      setTimeout(function () { $('update').textContent = 'Update from NSE'; }, 3000);
     }
     return problem;
   }

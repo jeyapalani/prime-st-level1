@@ -4,8 +4,11 @@ Looks for today's file first (India time), then goes back day by day: weekends a
 none. The expiry is the nearest one after the file's day. Only strikes within 1000 points of the
 close are kept. "checked" is the last day known to be settled: its file was found, or it was still
 missing late in the evening, so it was a holiday. Nothing is downloaded once today is settled.
+
+With --wait it stays from 4:15 PM India time until today is settled, because GitHub starts timed runs
+hours late: a run that starts early waits for NSE, and the evening does not depend on a run at that hour.
 """
-import csv, io, json, pathlib, subprocess, sys, tempfile, zipfile
+import csv, io, json, pathlib, subprocess, sys, tempfile, time, zipfile
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
@@ -21,8 +24,12 @@ def plain(text):
     return format(Decimal(text.strip()).normalize(), 'f')
 
 
+def india():
+    return datetime.now(timezone(timedelta(hours=5, minutes=30)))
+
+
 def main():
-    now = day = datetime.now(timezone(timedelta(hours=5, minutes=30)))
+    now = day = india()
     old = json.loads(OUT.read_text()) if OUT.exists() else {'date': '', 'checked': ''}
     if old['checked'] >= now.strftime('%Y-%m-%d'):
         return print('Already up to date:', old['date'])
@@ -59,4 +66,23 @@ def main():
     print('Prices of', date, 'expiry', expiry)
 
 
-main()
+def wait():
+    while True:
+        now = india()
+        minute = now.hour * 60 + now.minute
+        if minute >= 19 * 60:   # before that NSE has never had the day's file
+            try:
+                main()
+            except (SystemExit, OSError, zipfile.BadZipFile) as e:
+                print(now.strftime('%H:%M'), 'will try again:', e)
+        checked = json.loads(OUT.read_text())['checked']
+        if checked >= now.strftime('%Y-%m-%d') or minute >= 22 * 60 + 10:
+            return
+        time.sleep(180)
+
+
+now = india()
+if '--wait' in sys.argv and now.weekday() < 5 and (16, 15) <= (now.hour, now.minute) < (22, 0):
+    wait()
+else:
+    main()
