@@ -84,6 +84,8 @@ nav button{padding-left:4px;padding-right:4px}
 .notes{display:block;margin-bottom:10px;font-size:14px;color:#4d555e}
 textarea{display:block;width:100%;margin-top:4px;padding:10px 12px;border:1px solid #aab1b8;border-radius:8px;background:#fff;color:#171b20;font:inherit;font-size:16px;line-height:1.5;resize:none;-webkit-user-select:text;user-select:text}
 textarea:focus{outline:2px solid #1769c2;outline-offset:-1px;border-color:#1769c2}
+#history>.notes{margin:12px 0 0}
+#common{max-height:45vh;overflow:auto}
 #stale{margin:0 0 12px;background:#fdeceb;color:#8c1713;font-weight:500}
 .nse{margin-top:12px;padding:10px 12px;background:#fff;border-radius:10px;font-size:15px}
 .nse summary{cursor:pointer}.nse p{margin:10px 0}.nse label{display:block;margin-top:10px}.nse input{margin-top:4px;padding:8px 10px}
@@ -156,6 +158,8 @@ button:focus-visible,a:focus-visible{outline:3px solid #1769c2;outline-offset:2p
 </main>
 <main id="history" hidden>
   <p class="stamp">Your history is kept in this browser only. Other visitors cannot see it.</p>
+  <label class="notes">Common notes, the same every day<textarea id="common" data-note="common" rows="3" placeholder="Write one point on each line"></textarea></label>
+  <h2>Saved days</h2>
   <p class="note" id="historyEmpty">No days saved yet. Tap "Save today's levels" on the Levels screen, or write notes for today.</p>
   <button class="main" id="noteToday">Write notes for today</button>
   <div id="days"></div>
@@ -687,7 +691,7 @@ button:focus-visible,a:focus-visible{outline:3px solid #1769c2;outline-offset:2p
 
   // History: one record per India date, { at, saved, pre, prev, prices, call, put, rows, notes }.
   // "at" is the last change, "saved" when the levels were saved. A deleted day keeps { at, x: 1 },
-  // so that another device's copy does not bring it back.
+  // so that another device's copy does not bring it back. The common notes are the record "common", { at, notes }.
   var shown = 30;
   function clock(ms) { return new Date(ms).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' }); }
   function longDay(iso) {
@@ -695,7 +699,7 @@ button:focus-visible,a:focus-visible{outline:3px solid #1769c2;outline-offset:2p
   }
   function escape(t) { return String(t).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); }
   function savedDays() {
-    return Object.keys(state.history || {}).filter(function (d) { return !state.history[d].x; }).sort().reverse();
+    return Object.keys(state.history || {}).filter(function (d) { return d !== 'common' && !state.history[d].x; }).sort().reverse();
   }
   function renderSaveStamp() {
     var e = state.history && state.history[india().day];
@@ -736,7 +740,9 @@ button:focus-visible,a:focus-visible{outline:3px solid #1769c2;outline-offset:2p
   function firstPoint(e) { return escape((e.notes || '').trim().split('\n')[0]); }
   function renderHistory() {
     if (document.activeElement.dataset.note) return;   // never redraw notes while they are being typed
-    var days = savedDays(), open = {};
+    var days = savedDays(), open = {}, common = state.history && state.history.common;
+    $('common').value = common ? common.notes : '';
+    grow($('common'));
     Array.prototype.forEach.call($('days').querySelectorAll('details[open]'), function (d) { open[d.dataset.day] = 1; });
     $('days').innerHTML = days.slice(0, shown).map(function (d) {
       var e = state.history[d];
@@ -972,14 +978,21 @@ button:focus-visible,a:focus-visible{outline:3px solid #1769c2;outline-offset:2p
     state.history[day] = { at: Date.now(), x: 1 };
     persist(); renderHistory(); renderSaveStamp();
   });
-  $('days').addEventListener('input', function (e) {
-    var el = e.target, day = el.dataset.note, entry = day && state.history[day];
+  $('history').addEventListener('input', function (e) {
+    var el = e.target, day = el.dataset.note;
+    if (day === 'common') {
+      state.history = state.history || {};
+      state.history.common = { at: Date.now(), notes: el.value };
+      persist(); grow(el);
+      return;
+    }
+    var entry = day && state.history[day];
     if (!entry) return;
     entry.notes = el.value; entry.at = Date.now();
     persist(); grow(el);
     el.closest('details').querySelector('i').innerHTML = firstPoint(entry);
   });
-  function grow(el) { el.style.height = 'auto'; el.style.height = el.scrollHeight + 2 + 'px'; }
+  function grow(el) { if (!el.offsetParent) return; el.style.height = 'auto'; el.style.height = el.scrollHeight + 2 + 'px'; }
   $('noteToday').addEventListener('click', function () {
     var day = india().day;
     state.history = state.history || {};
