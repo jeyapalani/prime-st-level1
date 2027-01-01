@@ -1,7 +1,7 @@
 name: NSE prices
 on:
   schedule:
-    # NSE gives out the file between about 7 and 9 PM India time (13:30 to 15:30 UTC). GitHub starts timed runs
+    # This is the backup; the main update runs elsewhere. NSE gives out the file between about 7 and 9 PM India time. GitHub starts timed runs
     # up to 7 hours late and skips many, so there are many starts, and a run that is early waits for the file.
     - cron: '11,41 3-16 * * 1-5'
     - cron: '20 1 * * 2-6'

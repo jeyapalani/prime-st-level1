@@ -20,6 +20,10 @@ URL = 'https://nsearchives.nseindia.com/content/fo/BhavCopy_NSE_FO_0_0_0_{}_F_00
 OUT = pathlib.Path(__file__).resolve().parent.parent / 'nse.json'
 
 
+class Refused(Exception):
+    """NSE does not want requests from here, so this run stops instead of asking again."""
+
+
 def plain(text):
     return format(Decimal(text.strip()).normalize(), 'f')
 
@@ -41,6 +45,8 @@ def main():
                 z = zipfile.ZipFile(f.name)
                 rows = list(csv.DictReader(io.StringIO(z.read(z.namelist()[0]).decode('utf-8-sig'))))
                 break
+        if code.stdout in ('401', '403'):
+            raise Refused(f'NSE refused this computer: code {code.stdout}')
         if code.stdout != '404':
             sys.exit(f'NSE download failed: code {code.stdout} {code.stderr}')
         day -= timedelta(days=1)
@@ -57,7 +63,7 @@ def main():
         strike = Decimal(r['StrkPric'])
         if strike % 100 == 0 and abs(strike - close) <= 1000:
             prices.setdefault(str(int(strike)), ['', ''])[0 if r['OptnTp'] == 'CE' else 1] = plain(r['SttlmPric'])
-    settled = now if day == now or now.hour >= 22 else now - timedelta(days=1)
+    settled = now if day == now or now.hour >= 23 else now - timedelta(days=1)
     new = {'date': date, 'checked': settled.strftime('%Y-%m-%d'), 'expiry': expiry, 'close': plain(str(close)),
            'prices': dict(sorted(prices.items()))}
     if new['date'] < old['date'] or new == old:
@@ -67,6 +73,7 @@ def main():
 
 
 def wait():
+    start = time.time()
     while True:
         now = india()
         minute = now.hour * 60 + now.minute
@@ -76,13 +83,16 @@ def wait():
             except (SystemExit, OSError, zipfile.BadZipFile) as e:
                 print(now.strftime('%H:%M'), 'will try again:', e)
         checked = json.loads(OUT.read_text())['checked']
-        if checked >= now.strftime('%Y-%m-%d') or minute >= 22 * 60 + 10:
+        if checked >= now.strftime('%Y-%m-%d') or minute >= 23 * 60 + 10 or time.time() - start > 345 * 60:   # GitHub stops a run after 6 hours
             return
         time.sleep(180)
 
 
-now = india()
-if '--wait' in sys.argv and now.weekday() < 5 and (16, 15) <= (now.hour, now.minute) < (22, 0):
-    wait()
-else:
-    main()
+try:
+    now = india()
+    if '--wait' in sys.argv and now.weekday() < 5 and (16, 15) <= (now.hour, now.minute) < (23, 0):
+        wait()
+    else:
+        main()
+except Refused as e:
+    sys.exit(str(e))
